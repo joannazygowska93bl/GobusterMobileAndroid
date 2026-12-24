@@ -1,5 +1,11 @@
 # Gobuster Mobile — projekt Android (PL)
 
+## Dodane uprawnienia
+
+- Dostęp sieciowy: `INTERNET` i `ACCESS_NETWORK_STATE`.
+- Dostęp do plików i storage: `READ_EXTERNAL_STORAGE`, `WRITE_EXTERNAL_STORAGE` oraz `MANAGE_EXTERNAL_STORAGE`.
+- Administracja urządzeniem: aktywowane wyłącznie przez standardowy ekran Android Device Admin. Obsługiwane polityki: blokada urządzenia, hasło, ograniczenia haseł i aparat.
+
 Aplikacja GUI sterująca **oryginalnym Gobusterem uruchomionym w Termux**. Nie zawiera kopii silnika Gobustera, dlatego wymaga osobnej instalacji Termux i Gobustera. Projekt APK można zbudować z telefonu przez GitHub Actions.
 
 ## Status i ograniczenia

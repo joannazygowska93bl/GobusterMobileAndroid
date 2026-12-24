@@ -1,8 +1,14 @@
 package pl.mobile.gobustergui;
 
 import android.app.Activity;
+import android.app.admin.DevicePolicyManager;
+import android.content.ComponentName;
+import android.content.Intent;
 import android.os.Bundle;
 import android.net.Uri;
+import android.os.Build;
+import android.os.Environment;
+import android.provider.Settings;
 import android.view.Gravity;
 import android.widget.*;
 import java.io.*;
@@ -12,6 +18,10 @@ public class MainActivity extends Activity {
     EditText target, wordlist, threads, extensions;
     TextView status, output;
     Process process;
+    DevicePolicyManager devicePolicyManager;
+    ComponentName deviceAdmin;
+    static final int REQUEST_DEVICE_ADMIN = 1001;
+    static final int REQUEST_ALL_FILES = 1002;
 
     @Override public void onCreate(Bundle b) {
         super.onCreate(b);
@@ -41,15 +51,61 @@ public class MainActivity extends Activity {
         Button stop = new Button(this); stop.setText("ZATRZYMAJ"); content.addView(stop);
         status = new TextView(this); status.setText("Gotowy"); status.setPadding(0,12,0,8); content.addView(status);
         output = new TextView(this); output.setTextIsSelectable(true); output.setTextSize(12); output.setTypeface(android.graphics.Typeface.MONOSPACE); content.addView(output);
+        Button allFiles = new Button(this); allFiles.setText("DOSTĘP DO WSZYSTKICH PLIKÓW"); content.addView(allFiles);
+        Button deviceAdminButton = new Button(this); deviceAdminButton.setText("AKTYWUJ ADMINISTRACJĘ URZĄDZENIA"); content.addView(deviceAdminButton);
         root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         setContentView(root);
         start.setOnClickListener(v -> runScan(start,stop));
         stop.setOnClickListener(v -> { if(process!=null) process.destroy(); status.setText("Zatrzymywanie…"); });
+        allFiles.setOnClickListener(v -> requestAllFilesAccess());
+        devicePolicyManager = (DevicePolicyManager) getSystemService(DEVICE_POLICY_SERVICE);
+        deviceAdmin = new ComponentName(this, GobusterDeviceAdminReceiver.class);
+        deviceAdminButton.setOnClickListener(v -> requestDeviceAdmin());
+        updateSystemAccessStatus();
     }
 
     EditText field(LinearLayout parent,String label,String value) {
         TextView l=new TextView(this); l.setText(label); l.setPadding(0,12,0,2); parent.addView(l);
         EditText e=new EditText(this); e.setSingleLine(true); e.setText(value); parent.addView(e); return e;
+    }
+
+    void requestAllFilesAccess() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !Environment.isExternalStorageManager()) {
+            try {
+                Intent intent = new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION);
+                intent.setData(Uri.parse("package:" + getPackageName()));
+                startActivityForResult(intent, REQUEST_ALL_FILES);
+            } catch (Exception e) {
+                startActivityForResult(new Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION), REQUEST_ALL_FILES);
+            }
+        } else {
+            output.append("\nDostęp do plików już aktywny.\n");
+        }
+    }
+
+    void requestDeviceAdmin() {
+        if (devicePolicyManager.isAdminActive(deviceAdmin)) {
+            output.append("\nAdministracja urządzeniem już aktywna.\n");
+            return;
+        }
+        Intent intent = new Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN);
+        intent.putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, deviceAdmin);
+        intent.putExtra(
+            DevicePolicyManager.EXTRA_ADD_EXPLANATION,
+            "Aktywuj administrację, aby aplikacja mogła blokować urządzenie i zarządzać polityką bezpieczeństwa.");
+        startActivityForResult(intent, REQUEST_DEVICE_ADMIN);
+    }
+
+    void updateSystemAccessStatus() {
+        boolean admin = devicePolicyManager != null && devicePolicyManager.isAdminActive(deviceAdmin);
+        boolean allFiles = Build.VERSION.SDK_INT < Build.VERSION_CODES.R || Environment.isExternalStorageManager();
+        status.setText("Gotowy | Pliki: " + (allFiles ? "tak" : "brak") + " | Admin: " + (admin ? "tak" : "brak"));
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        updateSystemAccessStatus();
     }
 
     void runScan(Button start, Button stop) {
