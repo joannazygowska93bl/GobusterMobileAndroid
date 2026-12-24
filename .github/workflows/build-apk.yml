@@ -23,7 +23,10 @@ jobs:
       - name: Install Android SDK
         uses: android-actions/setup-android@v3
         with:
-          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+          packages: |
+            platform-tools
+            platforms;android-35
+            build-tools;35.0.0
       - name: Compile Gobuster for Android ARM64
         run: |
           git clone --depth 1 https://github.com/OJ/gobuster.git /tmp/gobuster
@@ -33,7 +36,6 @@ jobs:
           chmod 755 "$GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a/libgobuster.so"
       - name: Build APK
         run: |
-          gradle --version || true
           curl -fsSL https://services.gradle.org/distributions/gradle-8.9-bin.zip -o /tmp/gradle.zip
           unzip -q /tmp/gradle.zip -d /tmp
           yes | sdkmanager --licenses >/dev/null
