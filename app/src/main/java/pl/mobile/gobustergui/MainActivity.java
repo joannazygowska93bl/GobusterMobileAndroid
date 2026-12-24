@@ -1,245 +1,79 @@
 package pl.mobile.gobustergui;
 
 import android.app.Activity;
-import android.app.AlertDialog;
-import android.app.PendingIntent;
-import android.content.BroadcastReceiver;
-import android.content.Context;
-import android.content.Intent;
-import android.content.IntentFilter;
-import android.graphics.Typeface;
-import android.net.Uri;
-import android.os.Build;
 import android.os.Bundle;
-import android.widget.Button;
-import android.widget.EditText;
-import android.widget.LinearLayout;
-import android.widget.ScrollView;
-import android.widget.TextView;
-
-import java.util.ArrayList;
+import android.net.Uri;
+import android.view.Gravity;
+import android.widget.*;
+import java.io.*;
+import java.util.*;
 
 public class MainActivity extends Activity {
-    private EditText targetInput, wordlistInput, threadsInput, extensionsInput;
-    private TextView statusView, outputView;
-    private BroadcastReceiver resultReceiver;
+    EditText target, wordlist, threads, extensions;
+    TextView status, output;
+    Process process;
 
-    @Override public void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
-        buildUi();
-        registerResultsReceiver();
-    }
-
-    private void buildUi() {
-        int pad = dp(16);
+    @Override public void onCreate(Bundle b) {
+        super.onCreate(b);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(pad, pad, pad, pad);
+        root.setPadding(24,24,24,24);
         root.setBackgroundColor(0xFFF4F6F8);
-
         ScrollView scroll = new ScrollView(this);
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(0, 0, 0, dp(18));
         scroll.addView(content);
-
         TextView title = new TextView(this);
         title.setText("Gobuster Mobile");
-        title.setTextSize(25);
-        title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        title.setTextSize(26);
         title.setTextColor(0xFF12352A);
         content.addView(title);
-
-        TextView subtitle = new TextView(this);
-        subtitle.setText("Interfejs PL • oryginalny silnik Gobuster przez Termux");
-        subtitle.setTextSize(13);
-        subtitle.setPadding(0, dp(4), 0, dp(16));
-        content.addView(subtitle);
-
-        targetInput = field("Adres URL, np. https://example.org");
-        targetInput.setText("https://example.org");
-        content.addView(label("Adres testowanego serwera"));
-        content.addView(targetInput);
-
-        wordlistInput = field("Ścieżka do listy słów w Termux");
-        wordlistInput.setText("/data/data/com.termux/files/home/wordlists/common.txt");
-        content.addView(label("Lista słów (pełna ścieżka)"));
-        content.addView(wordlistInput);
-
-        threadsInput = field("Liczba równoległych żądań (1–50)");
-        threadsInput.setInputType(2);
-        threadsInput.setText("10");
-        content.addView(label("Wątki"));
-        content.addView(threadsInput);
-
-        extensionsInput = field("Np. php,html,txt (opcjonalnie)");
-        content.addView(label("Rozszerzenia plików (opcjonalnie)"));
-        content.addView(extensionsInput);
-
-        Button start = new Button(this);
-        start.setText("ROZPOCZNIJ SKANOWANIE");
-        start.setOnClickListener(v -> startScan());
-        content.addView(start, new LinearLayout.LayoutParams(-1, -2));
-
-        Button setup = new Button(this);
-        setup.setText("Instrukcja konfiguracji Termux");
-        setup.setOnClickListener(v -> showSetup());
-        content.addView(setup);
-
-        statusView = new TextView(this);
-        statusView.setText("Status: gotowy");
-        statusView.setTextSize(14);
-        statusView.setPadding(0, dp(12), 0, dp(6));
-        content.addView(statusView);
-
-        content.addView(label("Wyniki / log"));
-        outputView = new TextView(this);
-        outputView.setText("Tutaj pojawi się wynik po zakończeniu polecenia. Długie skany mogą trwać kilka minut.");
-        outputView.setTextIsSelectable(true);
-        outputView.setTextSize(12);
-        outputView.setTypeface(Typeface.MONOSPACE);
-        outputView.setPadding(dp(10), dp(10), dp(10), dp(10));
-        outputView.setBackgroundColor(0xFFFFFFFF);
-        content.addView(outputView, new LinearLayout.LayoutParams(-1, -2));
-
-        root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+        TextView info = new TextView(this);
+        info.setText("Samodzielny silnik Gobuster ARM64 w APK. Testuj wyłącznie systemy, na których masz zgodę.");
+        info.setPadding(0,8,0,16);
+        content.addView(info);
+        target = field(content,"Adres URL","https://example.org");
+        wordlist = field(content,"Pełna ścieżka do wordlisty","/sdcard/Download/wordlist.txt");
+        threads = field(content,"Liczba wątków (1–50)","10");
+        threads.setInputType(2);
+        extensions = field(content,"Rozszerzenia (opcjonalnie: php,txt)","");
+        Button start = new Button(this); start.setText("URUCHOM"); content.addView(start);
+        Button stop = new Button(this); stop.setText("ZATRZYMAJ"); content.addView(stop);
+        status = new TextView(this); status.setText("Gotowy"); status.setPadding(0,12,0,8); content.addView(status);
+        output = new TextView(this); output.setTextIsSelectable(true); output.setTextSize(12); output.setTypeface(android.graphics.Typeface.MONOSPACE); content.addView(output);
+        root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         setContentView(root);
+        start.setOnClickListener(v -> runScan(start,stop));
+        stop.setOnClickListener(v -> { if(process!=null) process.destroy(); status.setText("Zatrzymywanie…"); });
     }
 
-    private TextView label(String text) {
-        TextView t = new TextView(this);
-        t.setText(text);
-        t.setTextSize(14);
-        t.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        t.setPadding(0, dp(10), 0, dp(4));
-        return t;
+    EditText field(LinearLayout parent,String label,String value) {
+        TextView l=new TextView(this); l.setText(label); l.setPadding(0,12,0,2); parent.addView(l);
+        EditText e=new EditText(this); e.setSingleLine(true); e.setText(value); parent.addView(e); return e;
     }
 
-    private EditText field(String hint) {
-        EditText e = new EditText(this);
-        e.setSingleLine(true);
-        e.setHint(hint);
-        e.setTextSize(14);
-        e.setPadding(dp(10), dp(8), dp(10), dp(8));
-        e.setBackgroundColor(0xFFFFFFFF);
-        return e;
-    }
-
-    private int dp(int value) {
-        return (int)(value * getResources().getDisplayMetrics().density + 0.5f);
-    }
-
-    private void startScan() {
-        String url = targetInput.getText().toString().trim();
-        String wordlist = wordlistInput.getText().toString().trim();
-        String threadsText = threadsInput.getText().toString().trim();
-        String ext = extensionsInput.getText().toString().trim();
-
-        Uri uri = Uri.parse(url);
-        if (!("http".equalsIgnoreCase(uri.getScheme()) || "https".equalsIgnoreCase(uri.getScheme()))
-                || uri.getHost() == null) {
-            targetInput.setError("Podaj poprawny adres http:// lub https://");
-            return;
-        }
-        if (wordlist.isEmpty() || wordlist.startsWith("-") || wordlist.contains("\n")) {
-            wordlistInput.setError("Podaj prawidłową ścieżkę do listy słów");
-            return;
-        }
-
-        int threads;
-        try {
-            threads = Integer.parseInt(threadsText);
-        } catch (NumberFormatException ex) {
-            threadsInput.setError("Wpisz liczbę od 1 do 50");
-            return;
-        }
-        if (threads < 1 || threads > 50) {
-            threadsInput.setError("Dozwolony zakres: 1–50");
-            return;
-        }
-
-        ArrayList<String> args = new ArrayList<>();
-        args.add("dir");
-        args.add("-u"); args.add(url);
-        args.add("-w"); args.add(wordlist);
-        args.add("-t"); args.add(String.valueOf(threads));
-        args.add("--no-color");
-        if (!ext.isEmpty()) {
-            if (!ext.matches("[A-Za-z0-9,._-]+")) {
-                extensionsInput.setError("Użyj tylko liter, cyfr, przecinków, kropek, _ i -");
-                return;
-            }
-            args.add("-x"); args.add(ext);
-        }
-
-        Intent intent = new Intent();
-        intent.setClassName("com.termux", "com.termux.app.RunCommandService");
-        intent.setAction("com.termux.RUN_COMMAND");
-        intent.putExtra("com.termux.RUN_COMMAND_PATH",
-                "/data/data/com.termux/files/usr/bin/gobuster");
-        intent.putExtra("com.termux.RUN_COMMAND_ARGUMENTS", args.toArray(new String[0]));
-        intent.putExtra("com.termux.RUN_COMMAND_WORKDIR",
-                "/data/data/com.termux/files/home");
-        intent.putExtra("com.termux.RUN_COMMAND_BACKGROUND", true);
-        intent.putExtra("com.termux.RUN_COMMAND_COMMAND_LABEL", "Gobuster Mobile scan");
-        intent.putExtra("com.termux.RUN_COMMAND_COMMAND_DESCRIPTION",
-                "Skanowanie katalogów na wskazanym serwerze. Uruchamiaj wyłącznie za zgodą właściciela.");
-
-        int id = (int)(System.currentTimeMillis() & 0x7fffffff);
-        Intent callback = new Intent(this, PluginResultsService.class);
-        callback.putExtra(PluginResultsService.EXTRA_EXECUTION_ID, id);
-        int flags = PendingIntent.FLAG_ONE_SHOT;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) flags |= PendingIntent.FLAG_MUTABLE;
-        PendingIntent pending = PendingIntent.getService(this, id, callback, flags);
-        intent.putExtra("com.termux.RUN_COMMAND_PENDING_INTENT", pending);
-
-        try {
-            startService(intent);
-            statusView.setText("Status: polecenie wysłane do Termux. Wynik pojawi się po zakończeniu.");
-            outputView.setText("Uruchomiono Gobustera…\nCel: " + url + "\nWątki: " + threads);
-        } catch (Exception ex) {
-            new AlertDialog.Builder(this)
-                    .setTitle("Nie udało się uruchomić")
-                    .setMessage("Sprawdź instalację Termux, zgodę „Uruchamianie poleceń w Termux” oraz allow-external-apps.\n\nSzczegóły: " + ex.getMessage())
-                    .setPositiveButton("OK", null).show();
-        }
-    }
-
-    private void registerResultsReceiver() {
-        resultReceiver = new BroadcastReceiver() {
-            @Override public void onReceive(Context context, Intent intent) {
-                String output = intent.getStringExtra("output");
-                int code = intent.getIntExtra("exitCode", -1);
-                statusView.setText(code == 0 ? "Status: zakończono poprawnie" : "Status: zakończono z kodem " + code);
-                outputView.setText(output == null || output.isEmpty() ? "(Brak wyjścia. Sprawdź log Termux.)" : output);
-            }
-        };
-        IntentFilter filter = new IntentFilter(PluginResultsService.ACTION_RESULT);
-        if (Build.VERSION.SDK_INT >= 33) registerReceiver(resultReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
-        else registerReceiver(resultReceiver, filter);
-    }
-
-    private void showSetup() {
-        new AlertDialog.Builder(this)
-                .setTitle("Konfiguracja silnika")
-                .setMessage("1. Zainstaluj Termux z F-Droid lub oficjalnego GitHub.\n"
-                        + "2. W Termux uruchom:\n"
-                        + "pkg update && pkg upgrade\n"
-                        + "pkg install golang git\n"
-                        + "go install github.com/OJ/gobuster/v3@latest\n"
-                        + "mkdir -p ~/wordlists\n"
-                        + "printf 'admin\\nlogin\\nrobots.txt\\nbackup\\n' > ~/wordlists/common.txt\n\n"
-                        + "3. W ~/.termux/termux.properties dodaj:\nallow-external-apps=true\n"
-                        + "4. Zamknij i uruchom ponownie Termux.\n"
-                        + "5. W ustawieniach Androida nadaj Gobuster Mobile dodatkowe uprawnienie „Run commands in Termux environment”.\n\n"
-                        + "Używaj tylko wobec systemów, na których testy są dozwolone.")
-                .setPositiveButton("OK", null).show();
-    }
-
-    @Override protected void onDestroy() {
-        if (resultReceiver != null) {
-            try { unregisterReceiver(resultReceiver); } catch (Exception ignored) {}
-        }
-        super.onDestroy();
+    void runScan(Button start, Button stop) {
+        String u=target.getText().toString().trim(), w=wordlist.getText().toString().trim(), ext=extensions.getText().toString().trim();
+        Uri uri=Uri.parse(u);
+        if(uri.getHost()==null || !("http".equals(uri.getScheme()) || "https".equals(uri.getScheme()))) { target.setError("Wpisz poprawny URL http(s)"); return; }
+        File list=new File(w);
+        if(!list.isFile() || !list.canRead()) { wordlist.setError("Plik nie istnieje lub nie można go odczytać"); return; }
+        int n; try { n=Integer.parseInt(threads.getText().toString().trim()); } catch(Exception e) { n=0; }
+        if(n<1 || n>50) { threads.setError("Zakres 1–50"); return; }
+        File bin=new File(getApplicationInfo().nativeLibraryDir,"libgobuster.so");
+        if(!bin.exists()) { status.setText("Brak silnika w APK dla tej architektury."); return; }
+        ArrayList<String> cmd=new ArrayList<>(Arrays.asList(bin.getAbsolutePath(),"dir","-u",u,"-w",w,"-t",String.valueOf(n),"--no-color"));
+        if(!ext.isEmpty()) { if(!ext.matches("[A-Za-z0-9,._-]+")) { extensions.setError("Nieprawidłowe rozszerzenia"); return; } cmd.add("-x"); cmd.add(ext); }
+        start.setEnabled(false); stop.setEnabled(true); output.setText(""); status.setText("Uruchamianie silnika…");
+        new Thread(() -> {
+            try {
+                process=new ProcessBuilder(cmd).redirectErrorStream(true).start();
+                try(BufferedReader br=new BufferedReader(new InputStreamReader(process.getInputStream()))) {
+                    String line; while((line=br.readLine())!=null) { final String s=line; runOnUiThread(() -> output.append(s+"\n")); }
+                }
+                int code=process.waitFor(); runOnUiThread(() -> status.setText("Zakończono, kod: "+code));
+            } catch(Exception e) { runOnUiThread(() -> { status.setText("Błąd uruchamiania"); output.append(e.toString()+"\n"); }); }
+            finally { process=null; runOnUiThread(() -> { start.setEnabled(true); stop.setEnabled(false); }); }
+        }).start();
     }
 }
