@@ -20,22 +20,26 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: '1.24.x'
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+      # GitHub's ubuntu-latest runner already provides Android command-line tools.
+      # Do not call setup-android here: its default package list requests the removed "tools" package.
       - name: Install Android SDK packages
         run: |
-          yes | sdkmanager --licenses >/dev/null
-          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
-      - name: Compile standalone Gobuster ARM64 executable
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          test -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" || find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | head -n 1)"
+          test -n "$SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses >/dev/null
+          "$SDKMANAGER" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+      - name: Compile Gobuster for Android ARM64
         run: |
           git clone --depth 1 https://github.com/OJ/gobuster.git /tmp/gobuster
           mkdir -p app/src/main/assets
           cd /tmp/gobuster
-          GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o "$GITHUB_WORKSPACE/app/src/main/assets/gobuster-arm64" .
+          GOOS=android GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o "$GITHUB_WORKSPACE/app/src/main/assets/gobuster-arm64" .
           chmod 755 "$GITHUB_WORKSPACE/app/src/main/assets/gobuster-arm64"
           test -s "$GITHUB_WORKSPACE/app/src/main/assets/gobuster-arm64"
           file "$GITHUB_WORKSPACE/app/src/main/assets/gobuster-arm64"
-      - name: Build APK
+      - name: Build and verify APK contents
         run: |
           curl -fsSL https://services.gradle.org/distributions/gradle-8.9-bin.zip -o /tmp/gradle.zip
           unzip -q /tmp/gradle.zip -d /tmp
