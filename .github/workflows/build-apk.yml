@@ -20,13 +20,12 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: '1.24.x'
-      - name: Install Android SDK
+      - name: Set up Android SDK
         uses: android-actions/setup-android@v3
-        with:
-          packages: |
-            platform-tools
-            platforms;android-35
-            build-tools;35.0.0
+      - name: Install Android SDK packages
+        run: |
+          yes | sdkmanager --licenses >/dev/null
+          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
       - name: Compile Gobuster for Android ARM64
         run: |
           git clone --depth 1 https://github.com/OJ/gobuster.git /tmp/gobuster
@@ -38,7 +37,6 @@ jobs:
         run: |
           curl -fsSL https://services.gradle.org/distributions/gradle-8.9-bin.zip -o /tmp/gradle.zip
           unzip -q /tmp/gradle.zip -d /tmp
-          yes | sdkmanager --licenses >/dev/null
           /tmp/gradle-8.9/bin/gradle --no-daemon assembleDebug
       - uses: actions/upload-artifact@v4
         with:
