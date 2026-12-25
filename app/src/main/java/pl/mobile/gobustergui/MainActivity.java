@@ -168,8 +168,9 @@ public class MainActivity extends Activity {
         if(uri.getHost()==null || !("http".equals(uri.getScheme()) || "https".equals(uri.getScheme()))) {
             target.setError("Wpisz poprawny URL http(s)"); return;
         }
-        int n; try { n=Integer.parseInt(threads.getText().toString().trim()); } catch(Exception e) { n=0; }
-        if(n<1 || n>50) { threads.setError("Zakres 1–50"); return; }
+        int parsedThreads; try { parsedThreads=Integer.parseInt(threads.getText().toString().trim()); } catch(Exception e) { parsedThreads=0; }
+        if(parsedThreads<1 || parsedThreads>50) { threads.setError("Zakres 1–50"); return; }
+        final int n = parsedThreads;
         if(!ext.isEmpty() && !ext.matches("[A-Za-z0-9,._-]+")) { extensions.setError("Nieprawidłowe rozszerzenia"); return; }
 
         start.setEnabled(false); stop.setEnabled(true); output.setText(""); status.setText("Przygotowywanie silnika…");
